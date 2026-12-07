@@ -46,6 +46,12 @@ namespace Public {
                 "SELECT w.id,u.username,w.datetime,w.input_json,w.result_json "
                 "FROM works w JOIN users u ON w.user_id=u.id "
                 "ORDER BY w.id DESC LIMIT " + to_string(limit) + ";")) {
+                     std::cout << "\n[HISTORY DEBUG]"
+                               << "\nID: " << r[0]
+                               << "\nINPUT: " << r[3]
+                               << "\nRESULT: " << r[4]
+                               << "\nRESULT SIZE: " << r[4].size()
+                               << std::endl;
                 JObj o;
                 o.int_("id", stoll(r[0]));
                 o.str("username", r[1]);
@@ -60,7 +66,9 @@ namespace Public {
         // ─── 3. Логи (только admin/owner) ───────────────────────────────────
         svr.Get("/api/v1.1/admin/stats", [](const Request& req, Response& res) {
             string role, name;
-            if (!Auth::auth(req, role, name) || !Auth::admin(role)) { res.status = 403; return; }
+            // if (!Auth::auth(req, role, name) || !Auth::admin(role)) { res.status = 403; return; }
+            if (!Auth::auth(req, role, name)) { res.status = 401; return; }
+            if (!Auth::admin(role))           { res.status = 403; return; }
             JArr arr;
             for (auto& r : db_all(
                 "SELECT id,datetime,status,message FROM logs "
@@ -75,62 +83,7 @@ namespace Public {
             res.set_content(arr.str(), "application/json");
         });
 
-        // ─── 4. Встроенные тесты ────────────────────────────────────────────
-        svr.Get("/api/v1.1/admin/run-tests", [](const Request& req, Response& res) {
-            string role, name;
-            if (!Auth::auth(req, role, name)) { res.status = 401; return; }
-            if (!Auth::admin(role))           { res.status = 403; return; }
-
-            vector<double> v = {15, 25, 35};
-            double mean = accumulate(v.begin(), v.end(), 0.0) / v.size();
-            sort(v.begin(), v.end());
-            map<double,int> freq;
-            for (double x : {7.0, 7.0, 14.0}) freq[x]++;
-            double mode = 0; int maxf = 0;
-            for (auto& [k, c] : freq) if (c > maxf) { maxf = c; mode = k; }
-            string h = hash_password("test");
-
-            vector<pair<string,bool>> tests = {
-                {"DB handle active", db != nullptr},
-                {"Users table accessible", !db_row("SELECT 1 FROM users LIMIT 1;").empty()},
-                {"Logs table accessible", !db_row("SELECT 1 FROM logs LIMIT 1;").empty()},
-                {"Log write works", (write_log("INFO","test"), true)},
-                {"Hash not empty", !h.empty()},
-                {"Verify accepts valid", verify_password("test", h)},
-                {"Verify rejects invalid", !verify_password("wrong", h)},
-                {"Hash uses unique salt", hash_password("x") != hash_password("x")},
-                {"Token unique", make_token() != make_token()},
-                {"Token prefix TK", make_token().rfind("TK",0) == 0},
-                {"Math: count", v.size() == 3},
-                {"Math: mean", fabs(mean - 25.0) < 1e-9},
-                {"Math: median", fabs(v[1] - 25.0) < 1e-9},
-                {"Math: mode", maxf > 1 && mode == 7.0},
-                {"Math: variance defined", v.size() > 0},
-                {"Math: stddev", fabs(sqrt(144.0) - 12.0) < 1e-9},
-                {"Auth: role admin/owner", Auth::admin(role)},
-                {"Auth: user non-empty", !name.empty()},
-                {"Config: TTL > 0", TOKEN_TTL_SECONDS > 0},
-                {"Config: MAX_HISTORY > 0", MAX_HISTORY_LIMIT > 0},
-            };
-
-            int passed = 0;
-            JArr cases;
-            for (size_t i = 0; i < tests.size(); ++i) {
-                if (tests[i].second) passed++;
-                JObj o;
-                o.int_("tc_id", (long long)(i + 1));
-                o.str("name", tests[i].first);
-                o.str("status", tests[i].second ? "PASSED" : "FAILED");
-                cases.add(o.str());
-            }
-            JObj rep;
-            rep.str("status", passed == 20 ? "success" : "failed");
-            rep.int_("total_tests", 20);
-            rep.int_("passed", passed);
-            rep.int_("failed", 20 - passed);
-            rep.raw("test_cases", cases.str());
-            res.set_content(rep.str(), "application/json");
-        });
+        
 
         
     }

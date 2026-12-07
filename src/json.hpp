@@ -108,7 +108,21 @@ struct JObj {
 struct JArr {
     std::string body;
 
+    // Добавляем валидацию элементов перед добавлением
     void add(const std::string& element) {
+        // Проверяем, что элемент не пустой
+        if (element.empty()) {
+            throw std::runtime_error("Пустой элемент в JSON-массиве");
+        }
+        
+        // Проверяем, что элемент начинается с '[' или '{' и заканчивается соответствующим символом
+        if ((element[0] != '[' && element[0] != '{') || 
+            (element[0] == '[' && element.back() != ']') ||
+            (element[0] == '{' && element.back() != '}')) {
+            throw std::runtime_error("Некорректный JSON-элемент");
+        }
+
+        // Добавляем разделитель, если это не первый элемент
         if (!body.empty()) body += ',';
         body += element;
     }

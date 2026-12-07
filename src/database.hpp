@@ -18,7 +18,8 @@
 #include <ctime>
 #include "lib/sqlite_loader.hpp"
 #include "crypto.hpp"
-
+#include <sstream>
+#include <iomanip>
 // ---------------------------------------------------------------------------
 // Глобальные ресурсы.
 // ---------------------------------------------------------------------------
@@ -93,8 +94,20 @@ inline std::vector<std::string> db_row(const std::string& sql,
 // Запись в системный лог.
 // ---------------------------------------------------------------------------
 inline void write_log(const std::string& status, const std::string& msg) {
-    db_run("INSERT INTO logs (status,message) VALUES (?,?);", {status, msg});
+    // Локальная логика получения времени прямо внутри функции
+    std::time_t t = std::time(nullptr);
+    std::tm tm_buf{};
+    localtime_s(&tm_buf, &t); // Специфично для MSVC (Windows)
+    
+    std::ostringstream ss;
+    ss << std::put_time(&tm_buf, "%Y-%m-%d %H:%M:%S");
+    std::string now_str = ss.str();
+
+    // Выполняем запрос, подставляя полученную строку
+    db_run("INSERT INTO logs (datetime, status, message) VALUES (?, ?, ?);",
+           {now_str, status, msg});
 }
+
 
 // ---------------------------------------------------------------------------
 // Время: вычисляем в C++, не доверяем SQLite-функциям datetime().

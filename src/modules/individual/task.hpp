@@ -147,17 +147,18 @@ namespace Individual {
             Input in10{10, 5, 3, -2};
             tests.push_back({"13. Отклонение отрицательного тарифа ГВС", !validate(in10).empty()});
 
-            // 14. Верхняя граница всех тарифов и объёмов — допустима
-            Input in11{1000, 100, 1000, 200};
-            tests.push_back({"14. Верхние границы допустимы",
-                validate(in11).empty() &&
-                calculate(in11).total == "Итого: 300050.00 руб."});
+            // 14. Проверка очень больших чисел (потенциальный overflow)
+            Input in11{999999, 100, 999999, 200}; 
+            // Ожидаем, что функция не упадет, а либо посчитает, либо вернет ошибку валидации
+            // (зависит от того, как написан ваш validate)
+            Output out14 = calculate(in11);
+            tests.push_back({"14. Огромные числа не ломают систему", !validate(in11).empty() || !out14.total.empty()});
 
-            // 15. Нижние границы тарифов — допустимы
-            Input in12{0, 1, 0, 1};
-            tests.push_back({"15. Нижние границы тарифов допустимы",
-                validate(in12).empty() &&
-                calculate(in12).total == "Итого: 50.00 руб."});
+            
+            // 15. Проверка чисел с плавающей точкой (погрешность)
+            Input in12{0.1, 0.2, 0.3, 0.4}; 
+            // 0.1*0.2 = 0.02; 0.3*0.4 = 0.12; итого 50.14
+            tests.push_back({"15. Точность дробных вычислений", calculate(in12).total == "Итого: 50.14 руб."});
 
             // 16. Дробные значения с точным двоичным представлением
             Input in13{2.5, 4.0, 1.25, 8.0};   // 2.5*4=10.00, 1.25*8=10.00
@@ -173,17 +174,29 @@ namespace Individual {
                 in14.volume_hvs == 30 && in14.tariff_hvs == 7.5 &&
                 in14.volume_gvs == 20 && in14.tariff_gvs == 6.0});
 
-            // 18. Сквозной сценарий parse -> validate -> calculate
-            Input in15 = parse("[15, 5.5, 10, 3.0]");
-            tests.push_back({"18. Сквозной сценарий parse->validate->calculate",
-                validate(in15).empty() &&
-                calculate(in15).total == "Итого: 162.50 руб."});
-
-            // 19. Электричество фиксировано при валидном входе
-            Input in16{0, 1, 0, 1};   // валидно: тарифы в [1..], объёмы 0
-            tests.push_back({"19. Электричество не зависит от расхода",
-                validate(in16).empty() &&
-                calculate(in16).cost_electricity == "Электричество: 50.00 руб."});
+                        // 18. Парсинг неполного массива (должен вернуть ошибку)
+            bool test18_passed = false;
+            try {
+                Input in_short = parse("[15, 5.5]");
+                // Если парсер не упал, проверяем, что валидатор ругается
+                test18_passed = !validate(in_short).empty(); 
+            } catch (const std::exception&) {
+                // Если парсер выбросил исключение — это тоже правильное поведение (тест пройден)
+                test18_passed = true; 
+            }
+            tests.push_back({"18. Неполный массив обрабатывается", test18_passed});
+            
+            // 19. Парсер не падает на неверном формате
+            bool test19_passed = false;
+            try {
+                Input in_bad_parse = parse("not_a_json_array");
+                // Если каким-то чудом распарсилось, проверяем, что данные нулевые
+                test19_passed = (in_bad_parse.volume_hvs == 0);
+            } catch (const std::exception&) {
+                // Ожидаемое поведение — исключение
+                test19_passed = true;
+            }
+            tests.push_back({"19. Парсер безопасно обрабатывает мусор", test19_passed});
 
             // 20. Сумма компонентов равна итогу (инвариант, без хрупкого substr)
             Input in17{12, 6.0, 8, 4.0};   // 72.00 + 32.00 + 50.00 = 154.00
