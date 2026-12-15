@@ -63,12 +63,19 @@ namespace Public {
             res.set_content(arr.str(), "application/json");
         });
 
-        // ─── 3. Логи (только admin/owner) ───────────────────────────────────
         svr.Get("/api/v1.1/admin/stats", [](const Request& req, Response& res) {
             string role, name;
-            // if (!Auth::auth(req, role, name) || !Auth::admin(role)) { res.status = 403; return; }
             if (!Auth::auth(req, role, name)) { res.status = 401; return; }
-            if (!Auth::admin(role))           { res.status = 403; return; }
+
+            // П.3: понятное сообщение при 403 (вместо пустого тела)
+            if (!Auth::admin(role)) {
+                res.status = 403;
+                JObj o;
+                o.str("error", "Вам недоступен текущий раздел в соответствии с политикой ИБ");
+                res.set_content(o.str(), "application/json");
+                return;
+            }
+
             JArr arr;
             for (auto& r : db_all(
                 "SELECT id,datetime,status,message FROM logs "
@@ -82,9 +89,5 @@ namespace Public {
             }
             res.set_content(arr.str(), "application/json");
         });
-
-        
-
-        
-    }
+     }
 }

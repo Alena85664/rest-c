@@ -156,7 +156,7 @@ namespace Auth {
             string role, name;
             //if (!auth(req, role, name) || !admin(role)) { res.status = 403; return; }
               if (!auth(req, role, name)) { res.status = 401; return; }
-              if (!admin(role))           { res.status = 403; return; }
+              if (!admin(role)) {res.status = 403;JObj o;o.str("error", "Вам недоступен текущий раздел в соответствии с политикой ИБ");res.set_content(o.str(), "application/json");return;}
             
             JArr arr;
             for (auto& r : db_all("SELECT id,username,role FROM users;")) {
@@ -208,6 +208,13 @@ svr.Put("/api/v1.1/auth/users/password", [](const Request& req, Response& res) {
         res.status = 403; o.str("error", "Admin cannot change owner's password"); // Тест 7 (owner1)
         res.set_content(o.str(), "application/json"); return;
     }
+    
+    if (role == "admin" && target_role == "admin" && target != name) {
+        res.status = 403;
+        o.str("error", "Admin cannot change other admin's password");
+        res.set_content(o.str(), "application/json");
+        return;
+    }
 
     if (target != name && role != "admin" && role != "owner") {
         res.status = 403; o.str("error", "Forbidden"); // Тест 6 (user меняет чужой)
@@ -215,6 +222,7 @@ svr.Put("/api/v1.1/auth/users/password", [](const Request& req, Response& res) {
     }
 
     db_run("UPDATE users SET password=? WHERE username=?;", {hash_password(np), target});
+    db_run("DELETE FROM sessions WHERE user_id=(SELECT id FROM users WHERE username=?);", {target});
     write_log("SUCCESS", "Password changed: " + target);
     o.str("status", "Password updated");
     res.set_content(o.str(), "application/json");
@@ -265,6 +273,24 @@ svr.Put("/api/v1.1/auth/users/password", [](const Request& req, Response& res) {
             // Отправляем ответ клиенту
             res.set_content(o.str(), "application/json");
         });
+
+        // ─── 7.5. Список активных сессий текущего пользователя (П.9) ────────
+        svr.Get("/api/v1.1/auth/my-sessions", [](const Request& req, Response& res) {
+            string role, name;
+            int uid = auth(req, role, name);
+            if (!uid) { res.status = 401; return; }
+
+            JArr arr;
+            for (auto& r : db_all(
+                "SELECT token, expires_at FROM sessions WHERE user_id=" + to_string(uid) + ";")) {
+                JObj o;
+                o.str("token", r[0]);
+                o.str("expires_at", r[1]);
+                arr.add(o.str());
+            }
+            res.set_content(arr.str(), "application/json");
+        });
+
 
         // ─── 8. Logout ──────────────────────────────────────────────────────
         svr.Post("/api/v1.1/auth/logout", [](const Request& req, Response& res) {

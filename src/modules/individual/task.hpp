@@ -31,19 +31,25 @@ namespace Individual {
             try {
                 in = TaskVariant::parse(req.body);
             }
-            catch (const std::exception& e) {    
+            catch (const std::exception& e) {
                 JObj o;
                 o.str("error", e.what());
+                string err_json = o.str();
                 res.status = 400;
-                res.set_content(o.str(), "application/json");
+                res.set_content(err_json, "application/json");
+                db_run("INSERT INTO works (user_id,datetime,input_json,result_json) VALUES (?,?,?,?);",
+                       {to_string(uid), now_iso(), req.body, err_json});
                 return;
             }
 
             string err = TaskVariant::validate(in);
             if (!err.empty()) {
                 JObj o; o.str("error", err);
+                string err_json = o.str();
                 res.status = 400;
-                res.set_content(o.str(), "application/json");
+                res.set_content(err_json, "application/json");
+                db_run("INSERT INTO works (user_id,datetime,input_json,result_json) VALUES (?,?,?,?);",
+                       {to_string(uid), now_iso(), req.body, err_json});
                 return;
             }
 
